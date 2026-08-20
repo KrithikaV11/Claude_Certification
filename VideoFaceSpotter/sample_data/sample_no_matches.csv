@@ -1,0 +1,16 @@
+DetectionID,CameraID,Filename,TimestampStart,TimestampEnd,FrameNumber,SimilarityScore,MatchStatus,Zone,BoundingBoxSize
+NOMATCH-001,Cam_05_Parking,feed_20260310_1002.mp4,10:02:05,10:02:09,8890,42.3,Unmatched,Perimeter,95
+NOMATCH-002,Cam_06_ParkingGarage,feed_20260310_1015.mp4,10:15:33,10:15:41,9021,38.7,Unmatched,Perimeter,88
+NOMATCH-003,Cam_03_Hallway,feed_20260310_1044.mp4,10:44:12,10:44:20,9345,55.9,Unmatched,Floor 2,101
+NOMATCH-004,Cam_04_HallwayNorth,feed_20260310_1102.mp4,11:02:40,11:02:47,9502,61.2,Unmatched,Floor 2,120
+NOMATCH-005,Cam_10_Perimeter,feed_20260310_1130.mp4,11:30:18,11:30:26,9877,47.5,Unmatched,Perimeter,90
+NOMATCH-006,Cam_01_Entrance,feed_20260310_1200.mp4,12:00:02,12:00:11,10120,63.8,Unmatched,Lobby,112
+NOMATCH-007,Cam_07_Cafeteria,feed_20260310_1230.mp4,12:30:44,12:30:52,10450,50.1,Unmatched,Floor 2,97
+NOMATCH-008,Cam_08_EastGate,feed_20260310_1300.mp4,13:00:15,13:00:22,10780,58.4,Unmatched,Exit,105
+NOMATCH-009,Cam_02_MainLobby,feed_20260310_1330.mp4,13:30:09,13:30:17,11100,88.0,Unmatched,Lobby,25
+NOMATCH-010,Cam_09_SouthGate,feed_20260310_1400.mp4,14:00:31,14:00:38,11430,92.5,Unmatched,Exit,18
+NOMATCH-011,Cam_06_ParkingGarage,feed_20260310_1430.mp4,14:30:52,14:31:00,11760,79.2,Unmatched,Perimeter,30
+NOMATCH-012,Cam_05_Parking,feed_20260310_1500.mp4,15:00:14,15:00:22,12090,44.6,Unmatched,Perimeter,80
+NOMATCH-013,Cam_03_Hallway,feed_20260310_1530.mp4,15:30:36,15:30:44,12420,39.9,Unmatched,Floor 2,75
+NOMATCH-014,Cam_01_Entrance,feed_20260310_1600.mp4,16:00:58,16:01:05,12750,52.7,Unmatched,Lobby,60
+NOMATCH-015,Cam_10_Perimeter,feed_20260310_1630.mp4,16:30:20,16:30:28,13080,60.5,Unmatched,Perimeter,45

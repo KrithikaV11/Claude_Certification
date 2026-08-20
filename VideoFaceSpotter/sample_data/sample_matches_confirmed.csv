@@ -1,0 +1,16 @@
+DetectionID,CameraID,Filename,TimestampStart,TimestampEnd,FrameNumber,SimilarityScore,MatchStatus,Zone,BoundingBoxSize
+MATCH-001,Cam_01_Entrance,feed_20260310_0901.mp4,09:01:12,09:01:34,4521,96.4,Confirmed,Lobby,142
+MATCH-002,Cam_02_MainLobby,feed_20260310_0903.mp4,09:03:47,09:04:02,4598,94.1,Confirmed,Lobby,160
+MATCH-003,Cam_03_Hallway,feed_20260310_0917.mp4,09:17:05,09:17:29,5102,91.8,Confirmed,Floor 2,118
+MATCH-004,Cam_07_Cafeteria,feed_20260310_1145.mp4,11:45:00,11:45:22,9877,98.0,Confirmed,Floor 2,205
+MATCH-005,Cam_06_ParkingGarage,feed_20260310_1201.mp4,12:01:18,12:01:40,10233,89.5,Confirmed,Perimeter,133
+MATCH-006,Cam_05_Parking,feed_20260310_1204.mp4,12:04:51,12:05:10,10390,86.2,Confirmed,Perimeter,101
+MATCH-007,Cam_08_EastGate,feed_20260310_1230.mp4,12:30:09,12:30:33,11045,92.7,Confirmed,Exit,149
+MATCH-008,Cam_09_SouthGate,feed_20260310_1231.mp4,12:31:02,12:31:20,11061,90.3,Confirmed,Exit,127
+MATCH-009,Cam_04_HallwayNorth,feed_20260310_1345.mp4,13:45:44,13:46:01,12980,88.9,Confirmed,Floor 2,110
+MATCH-010,Cam_10_Perimeter,feed_20260310_1402.mp4,14:02:15,14:02:39,13501,84.6,Confirmed,Perimeter,95
+MATCH-011,Cam_01_Entrance,feed_20260310_1520.mp4,15:20:03,15:20:28,14899,97.2,Confirmed,Lobby,180
+MATCH-012,Cam_02_MainLobby,feed_20260310_1522.mp4,15:22:40,15:23:00,14950,93.4,Confirmed,Lobby,155
+MATCH-013,Cam_07_Cafeteria,feed_20260310_1610.mp4,16:10:11,16:10:35,16210,85.0,Confirmed,Floor 2,102
+MATCH-014,Cam_08_EastGate,feed_20260310_1730.mp4,17:30:22,17:30:48,17890,90.0,Confirmed,Exit,140
+MATCH-015,Cam_09_SouthGate,feed_20260310_1732.mp4,17:32:05,17:32:29,17920,87.3,Confirmed,Exit,112

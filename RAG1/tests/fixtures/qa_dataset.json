@@ -1,0 +1,32 @@
+[
+  {
+    "question": "How many days of paid annual leave do employees get?",
+    "expected_document": "employee_handbook.pdf",
+    "expected_page": 1,
+    "expect_fallback": false
+  },
+  {
+    "question": "What is the probation period for new employees?",
+    "expected_document": "employee_handbook.pdf",
+    "expected_page": 2,
+    "expect_fallback": false
+  },
+  {
+    "question": "How often must passwords be changed?",
+    "expected_document": "security_policy.pdf",
+    "expected_page": 1,
+    "expect_fallback": false
+  },
+  {
+    "question": "What happens if confidential data is shared over personal email?",
+    "expected_document": "security_policy.pdf",
+    "expected_page": 2,
+    "expect_fallback": false
+  },
+  {
+    "question": "What was the company's total revenue last year?",
+    "expected_document": null,
+    "expected_page": null,
+    "expect_fallback": true
+  }
+]

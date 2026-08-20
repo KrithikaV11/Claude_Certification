@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChronoTrace — CCTV Person Search &amp; Video Forensics Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  body { background:#0f172a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  ::-webkit-scrollbar { width:8px; height:8px; }
+  ::-webkit-scrollbar-track { background:#0f172a; }
+  ::-webkit-scrollbar-thumb { background:#334155; border-radius:4px; }
+  ::-webkit-scrollbar-thumb:hover { background:#475569; }
+
+  .ticker-wrap { overflow:hidden; white-space:nowrap; }
+  .ticker-track { display:inline-flex; animation: ticker-scroll 55s linear infinite; }
+  .ticker-wrap:hover .ticker-track { animation-play-state: paused; }
+  @keyframes ticker-scroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+
+  .tab-panel { display:none; }
+  .tab-panel.active { display:block; animation: fade-in .25s ease; }
+  @keyframes fade-in { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+
+  input[type="range"] { accent-color:#10b981; }
+
+  .dropzone { border:2px dashed #334155; transition: all .15s ease; }
+  .dropzone.drag-over { border-color:#10b981; background:rgba(16,185,129,0.08); }
+
+  .badge-dot { display:inline-block; width:7px; height:7px; border-radius:50%; }
+
+  .pipeline-node { transition: all .15s ease; }
+  .pipeline-node.active-node { border-color:#10b981; background:rgba(16,185,129,0.10); box-shadow:0 0 0 1px rgba(16,185,129,0.4); }
+
+  .chat-bubble-bot { background:#1e293b; border:1px solid #334155; }
+  .chat-bubble-user { background:#10b981; color:#052e21; }
+
+  .kpi-card { background:linear-gradient(180deg, rgba(30,41,59,0.7), rgba(15,23,42,0.7)); border:1px solid #1e293b; }
+
+  .scrollbar-thin { scrollbar-width: thin; }
+
+  #toast-stack { position:fixed; bottom:1rem; right:1rem; z-index:9999; display:flex; flex-direction:column; gap:.5rem; }
+  .toast { animation: toast-in .2s ease; }
+  @keyframes toast-in { from { opacity:0; transform:translateX(20px); } to { opacity:1; transform:translateX(0); } }
+
+  .nav-btn.active-nav { background:rgba(16,185,129,0.12); color:#6ee7b7; border-color:rgba(16,185,129,0.35); }
+</style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col">
+
+<header class="border-b border-slate-800 bg-slate-950/80 sticky top-0 z-40">
+  <div class="flex items-center gap-3 px-4 py-2 border-b border-slate-800/70">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center">
+        <i data-lucide="scan-face" class="w-4 h-4 text-emerald-400"></i>
+      </div>
+      <div class="leading-tight">
+        <div class="font-bold text-sm tracking-wide">ChronoTrace</div>
+        <div class="text-[10px] text-slate-500 -mt-0.5">CCTV Person Search &amp; Video Forensics</div>
+      </div>
+    </div>
+    <div class="ml-auto flex items-center gap-2 text-[11px] text-slate-400">
+      <span class="badge-dot bg-emerald-400 animate-pulse"></span>
+      <span>ENGINE ONLINE</span>
+      <span class="text-slate-600">|</span>
+      <span id="header-clock">--:--:--</span>
+    </div>
+  </div>
+  <div class="ticker-wrap bg-slate-900/60 py-1.5">
+    <div id="ticker-track" class="ticker-track text-[11px] font-medium text-amber-300"></div>
+  </div>
+</header>
+
+<div class="flex flex-1 min-h-0">
+  <aside class="w-60 shrink-0 bg-slate-950/60 border-r border-slate-800 flex flex-col py-3 px-2 gap-1" id="sidebar"></aside>
+
+  <main class="flex-1 min-w-0 overflow-y-auto p-5" id="main-content">
+
+    <!-- DASHBOARD -->
+    <section id="tab-dashboard" class="tab-panel active space-y-6">
+      <div class="flex items-center justify-between">
+        <h1 class="text-xl font-bold flex items-center gap-2"><i data-lucide="layout-dashboard" class="w-5 h-5 text-emerald-400"></i> Investigation Dashboard</h1>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" id="kpi-cards"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+          <h2 class="text-sm font-semibold text-slate-300 mb-3 flex items-center gap-2"><i data-lucide="video" class="w-4 h-4 text-slate-400"></i> Camera Status Grid</h2>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="camera-badges"></div>
+        </div>
+
+        <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4 space-y-4">
+          <h2 class="text-sm font-semibold text-slate-300 flex items-center gap-2"><i data-lucide="upload-cloud" class="w-4 h-4 text-slate-400"></i> Target &amp; Footage Ingestion</h2>
+
+          <div>
+            <p class="text-xs text-slate-500 mb-1.5">Target Reference Photo</p>
+            <div id="photo-dropzone" class="dropzone rounded-lg p-3 cursor-pointer flex items-center gap-3">
+              <div id="photo-preview-wrap" class="w-16 h-16 rounded-md bg-slate-800 border border-slate-700 relative overflow-hidden shrink-0 flex items-center justify-center">
+                <i data-lucide="user-round" class="w-7 h-7 text-slate-600" id="photo-placeholder-icon"></i>
+              </div>
+              <div class="text-xs text-slate-400 flex-1">
+                <span class="text-slate-300 font-medium">Drop reference photo</span> or click to browse<br>
+                <span class="text-slate-500">JPG / PNG — face used for similarity matching</span>
+              </div>
+            </div>
+            <input type="file" id="photo-input" accept="image/*" class="hidden">
+          </div>
+
+          <div>
+            <p class="text-xs text-slate-500 mb-1.5">CCTV Log (CSV/JSON) or Footage (MP4)</p>
+            <div id="footage-dropzone" class="dropzone rounded-lg p-4 cursor-pointer text-center">
+              <i data-lucide="file-video-2" class="w-6 h-6 text-slate-500 mx-auto mb-1.5"></i>
+              <div class="text-xs text-slate-400"><span class="text-slate-300 font-medium">Drop CSV / JSON / MP4</span> or click to browse</div>
+              <div class="text-[10px] text-slate-500 mt-1">CSV/JSON replaces the active detection log · MP4 runs a live search simulation</div>
+            </div>
+            <input type="file" id="footage-input" accept=".csv,.json,video/mp4,.mp4,.mov" class="hidden">
+            <div id="ingestion-status" class="text-[11px] text-slate-500 mt-2"></div>
+          </div>
+
+          <button id="reset-data-btn" class="w-full rounded-lg border border-slate-700 hover:border-emerald-500/50 hover:bg-emerald-500/10 transition text-xs font-medium py-2 flex items-center justify-center gap-1.5 text-slate-300">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset to Synthetic Sample Investigation Data (500 records)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TARGET MATCHER -->
+    <section id="tab-matcher" class="tab-panel space-y-4">
+      <div class="flex items-center justify-between flex-wrap gap-3">
+        <h1 class="text-xl font-bold flex items-center gap-2"><i data-lucide="scan-face" class="w-5 h-5 text-emerald-400"></i> Target Matcher</h1>
+        <div class="flex items-center gap-2">
+          <select id="matcher-status-filter" class="bg-slate-900 border border-slate-700 text-xs rounded-md px-2 py-1.5 text-slate-300">
+            <option value="all">All statuses</option>
+            <option value="Confirmed">Confirmed only</option>
+            <option value="Possible">Possible only</option>
+          </select>
+        </div>
+      </div>
+      <p class="text-xs text-slate-500">Side-by-side comparison of the uploaded reference photo against the highest-ranking detected frame crops.</p>
+      <div id="matcher-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+      <div class="flex items-center justify-center gap-3 pt-2" id="matcher-pagination"></div>
+    </section>
+
+    <!-- SPATIAL ANALYTICS -->
+    <section id="tab-analytics" class="tab-panel space-y-4">
+      <h1 class="text-xl font-bold flex items-center gap-2"><i data-lucide="chart-bar" class="w-5 h-5 text-emerald-400"></i> Spatial Analytics</h1>
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+          <h2 class="text-sm font-semibold text-slate-300 mb-2">Detections Over Time</h2>
+          <div class="h-64"><canvas id="chart-timeline"></canvas></div>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+          <h2 class="text-sm font-semibold text-slate-300 mb-2">Match Distribution by Camera Location</h2>
+          <div class="h-64"><canvas id="chart-location"></canvas></div>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+          <h2 class="text-sm font-semibold text-slate-300 mb-2">Match Confidence Score Breakdown</h2>
+          <div class="h-64"><canvas id="chart-confidence"></canvas></div>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+          <h2 class="text-sm font-semibold text-slate-300 mb-2">Detection Velocity per Hour</h2>
+          <div class="h-64"><canvas id="chart-velocity"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DETECTION INSIGHTS -->
+    <section id="tab-insights" class="tab-panel space-y-4">
+      <h1 class="text-xl font-bold flex items-center gap-2"><i data-lucide="lightbulb" class="w-5 h-5 text-emerald-400"></i> Detection Insights</h1>
+      <div id="insights-summary" class="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm text-emerald-100 leading-relaxed"></div>
+      <div id="insights-alerts" class="space-y-2"></div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+        <h2 class="text-sm font-semibold text-slate-300 mb-3">Movement Timeline</h2>
+        <div id="insights-timeline" class="space-y-1.5 max-h-96 overflow-y-auto scrollbar-thin pr-1"></div>
+      </div>
+    </section>
+
+    <!-- RULES & THRESHOLDS -->
+    <section id="tab-rules" class="tab-panel space-y-4">
+      <h1 class="text-xl font-bold flex items-center gap-2"><i data-lucide="sliders-horizontal" class="w-5 h-5 text-emerald-400"></i> System Rules &amp; Thresholds</h1>
+      <p class="text-xs text-slate-500">Adjusting these parameters immediately recalculates match flags across the entire active detection log.</p>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4 space-y-2">
+          <div class="flex items-center justify-between text-sm">
+            <span class="font-medium text-slate-300">Similarity Cutoff</span>
+            <span class="text-emerald-400 font-mono" id="cutoff-value">75%</span>
+          </div>
+          <input type="range" id="cutoff-slider" min="50" max="98" step="1" value="75" class="w-full">
+          <p class="text-[11px] text-slate-500">Minimum cosine similarity score required for a "Confirmed" match.</p>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4 space-y-2">
+          <div class="flex items-center justify-between text-sm">
+            <span class="font-medium text-slate-300">Frame Sampling Rate</span>
+            <span class="text-emerald-400 font-mono" id="fps-value">2 FPS</span>
+          </div>
+          <input type="range" id="fps-slider" min="1" max="10" step="1" value="2" class="w-full">
+          <p class="text-[11px] text-slate-500">Frames per second extracted from ingested footage for face detection.</p>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4 space-y-2">
+          <div class="flex items-center justify-between text-sm">
+            <span class="font-medium text-slate-300">Min Bounding Box Size</span>
+            <span class="text-emerald-400 font-mono" id="bbox-value">80px</span>
+          </div>
+          <input type="range" id="bbox-slider" min="10" max="260" step="5" value="80" class="w-full">
+          <p class="text-[11px] text-slate-500">Detections below this face bounding-box size are discarded as unreliable.</p>
+        </div>
+      </div>
+      <div class="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+        <h2 class="text-sm font-semibold text-slate-300 mb-3">Live Recalculation Effect</h2>
+        <div class="grid grid-cols-3 gap-4 text-center" id="rules-effect"></div>
+      </div>
+      <button id="rules-reset-btn" class="text-xs text-slate-400 hover:text-emerald-400 flex items-center gap-1.5"><i data-lucide="undo-2" class="w-3.5 h-3.5"></i> Reset thresholds to defaults</button>
+    </section>
+
+    <!-- PIPELINE WORKFLOW -->
+    <section id="tab-pipeline" class="tab-panel space-y-4">
+      <h1 class="text-xl font-bold flex items-center gap-2"><i data-lucide="workflow" class="w-5 h-5 text-emerald-400"></i> Pipeline Workflow</h1>
+      <p class="text-xs text-slate-500">Click a stage to inspect the technical detail behind that step of the recognition pipeline.</p>
+      <div class="flex items-stretch overflow-x-auto pb-2 gap-1" id="pipeline-flow"></div>
+      <div id="pipeline-detail" class="rounded-xl border border-slate-800 bg-slate-900/40 p-5"></div>
+    </section>
+
+    <!-- DETECTION LOG PREVIEW -->
+    <section id="tab-log" class="tab-panel space-y-4">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <h1 class="text-xl font-bold flex items-center gap-2"><i data-lucide="table" class="w-5 h-5 text-emerald-400"></i> Detection Log Preview</h1>
+        <button id="export-csv-btn" class="text-xs font-medium bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 rounded-md px-3 py-1.5 flex items-center gap-1.5"><i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV Report</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 bg-slate-900/40 border border-slate-800 rounded-xl p-3">
+        <div class="relative flex-1 min-w-[180px]">
+          <i data-lucide="search" class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+          <input id="log-search" type="text" placeholder="Search camera, filename, ID..." class="w-full bg-slate-950 border border-slate-700 rounded-md pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600">
+        </div>
+        <select id="log-camera-filter" class="bg-slate-950 border border-slate-700 text-xs rounded-md px-2 py-1.5 text-slate-300"></select>
+        <select id="log-status-filter" class="bg-slate-950 border border-slate-700 text-xs rounded-md px-2 py-1.5 text-slate-300">
+          <option value="all">All statuses</option>
+          <option value="Confirmed">Confirmed</option>
+          <option value="Possible">Possible</option>
+          <option value="Unmatched">Unmatched</option>
+        </select>
+        <div class="flex items-center gap-2 text-xs text-slate-400">
+          <span>Min score</span>
+          <input type="range" id="log-score-filter" min="0" max="98" value="0" class="w-28">
+          <span id="log-score-filter-value" class="font-mono text-slate-300 w-8">0%</span>
+        </div>
+      </div>
+      <div class="rounded-xl border border-slate-800 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="bg-slate-900 text-slate-400 uppercase text-[10px]">
+              <tr>
+                <th class="text-left px-3 py-2 font-medium">Camera ID</th>
+                <th class="text-left px-3 py-2 font-medium">Filename</th>
+                <th class="text-left px-3 py-2 font-medium">Start</th>
+                <th class="text-left px-3 py-2 font-medium">End</th>
+                <th class="text-left px-3 py-2 font-medium">Confidence</th>
+                <th class="text-left px-3 py-2 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody id="log-table-body" class="divide-y divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="flex items-center justify-between text-xs text-slate-400" id="log-pagination"></div>
+    </section>
+
+    <!-- FORENSIC AI CHATBOT -->
+    <section id="tab-chatbot" class="tab-panel">
+      <h1 class="text-xl font-bold flex items-center gap-2 mb-3"><i data-lucide="bot" class="w-5 h-5 text-emerald-400"></i> Forensic AI Chatbot</h1>
+      <div class="rounded-xl border border-slate-800 bg-slate-900/40 flex flex-col h-[65vh]">
+        <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 scrollbar-thin"></div>
+        <div class="p-3 border-t border-slate-800 space-y-2">
+          <div class="flex flex-wrap gap-1.5" id="chat-suggestions"></div>
+          <form id="chat-form" class="flex items-center gap-2">
+            <input id="chat-input" type="text" autocomplete="off" placeholder="Ask about the active investigation..." class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500/60">
+            <button type="submit" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg px-3 py-2 flex items-center gap-1.5 text-sm font-medium"><i data-lucide="send" class="w-4 h-4"></i></button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div id="toast-stack"></div>
+
+<script>
+/* ---------------------------------------------------------------------- */
+/* State & constants                                                      */
+/* ---------------------------------------------------------------------- */
+
+const CAMERAS = [
+  { id: 'Cam_01_Entrance',      zone: 'Lobby' },
+  { id: 'Cam_02_MainLobby',     zone: 'Lobby' },
+  { id: 'Cam_03_Hallway',       zone: 'Floor 2' },
+  { id: 'Cam_04_HallwayNorth',  zone: 'Floor 2' },
+  { id: 'Cam_05_Parking',       zone: 'Perimeter' },
+  { id: 'Cam_06_ParkingGarage', zone: 'Perimeter' },
+  { id: 'Cam_07_Cafeteria',     zone: 'Floor 2' },
+  { id: 'Cam_08_EastGate',      zone: 'Exit' },
+  { id: 'Cam_09_SouthGate',     zone: 'Exit' },
+  { id: 'Cam_10_Perimeter',     zone: 'Perimeter' },
+];
+
+const ZONES = ['Lobby', 'Floor 2', 'Perimeter', 'Exit'];
+
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Dashboard',                  icon: 'layout-dashboard' },
+  { id: 'matcher',   label: 'Target Matcher',              icon: 'scan-face' },
+  { id: 'analytics', label: 'Spatial Analytics',           icon: 'chart-bar' },
+  { id: 'insights',  label: 'Detection Insights',          icon: 'lightbulb' },
+  { id: 'rules',     label: 'System Rules & Thresholds',   icon: 'sliders-horizontal' },
+  { id: 'pipeline',  label: 'Pipeline Workflow',           icon: 'workflow' },
+  { id: 'log',       label: 'Detection Log Preview',       icon: 'table' },
+  { id: 'chatbot',   label: 'Forensic AI Chatbot',         icon: 'bot' },
+];
+
+const PIPELINE_NODES = [
+  { id:'photo', title:'Reference Photo', icon:'image',
+    detail:'The uploaded target photo is normalized to a 112×112 aligned crop. A 5-point facial landmark detector (eyes, nose, mouth corners) locates the face and applies affine alignment before any encoding occurs.' },
+  { id:'embedding', title:'Face Embedding Vector', icon:'scan-face',
+    detail:'The aligned face is passed through a pretrained deep CNN (ArcFace / InsightFace ResNet backbone), producing a 512-dimension embedding vector that encodes the unique geometry of the face.' },
+  { id:'sampler', title:'CCTV Frame Sampler', icon:'film',
+    detail:'Ingested video streams are decoded and sampled at the configured Frame Sampling Rate (default 2 FPS). Each sampled frame is run through a face detector to isolate candidate bounding boxes above the Min Bounding Box Size.' },
+  { id:'similarity', title:'Cosine Similarity', icon:'git-compare',
+    detail:'Every candidate face embedding is compared against the reference vector using cosine similarity. The raw similarity is rescaled to a 0–100% confidence score and evaluated against the Similarity Cutoff.' },
+  { id:'logger', title:'Timestamp Logger', icon:'clock',
+    detail:'Matches clearing the cutoff are written to the Detection Log with CameraID, Zone, frame number, and start/end timestamps — the record set that drives every dashboard, chart, and chatbot answer in ChronoTrace.' },
+];
+
+const state = {
+  activeTab: 'dashboard',
+  detections: [],
+  targetPhotoDataUrl: null,
+  videoFile: null,
+  rules: { cutoff: 75, fps: 2, minBBox: 80 },
+  matcher: { page: 1, pageSize: 6, status: 'all' },
+  log: { search: '', camera: 'all', status: 'all', minScore: 0, page: 1, pageSize: 20 },
+  pipelineActive: 'photo',
+  chat: [],
+  charts: {},
+};
+
+/* ---------------------------------------------------------------------- */
+/* Seeded RNG + utility helpers                                          */
+/* ---------------------------------------------------------------------- */
+
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+let rng = mulberry32(42);
+const randInt = (min, max) => Math.floor(rng() * (max - min + 1)) + min;
+const randFloat = (min, max, decimals = 1) => +(rng() * (max - min) + min).toFixed(decimals);
+const pick = (arr) => arr[randInt(0, arr.length - 1)];
+const pad = (n, len = 2) => String(n).padStart(len, '0');
+
+function formatHMS(totalSeconds) {
+  totalSeconds = Math.max(0, Math.round(totalSeconds));
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  return `${pad(h)}:${pad(m)}:${pad(s)}`;
+}
+function timeToSeconds(str) {
+  if (typeof str !== 'string') return 0;
+  const parts = str.trim().split(':').map(Number);
+  if (parts.some(isNaN)) return 0;
+  const [h = 0, m = 0, s = 0] = parts;
+  return h * 3600 + m * 60 + s;
+}
+function escapeHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function downloadBlob(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+function refreshIcons() { if (window.lucide) window.lucide.createIcons(); }
+function showToast(message, tone = 'info') {
+  const colors = {
+    info: 'border-slate-700 bg-slate-800 text-slate-200',
+    success: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300',
+    warn: 'border-amber-500/50 bg-amber-500/10 text-amber-300',
+    error: 'border-rose-500/50 bg-rose-500/10 text-rose-300',
+  };
+  const el = document.createElement('div');
+  el.className = `toast rounded-lg border px-3 py-2 text-xs shadow-lg max-w-xs ${colors[tone] || colors.info}`;
+  el.textContent = message;
+  document.getElementById('toast-stack').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 300); }, 3800);
+}
+
+function locationBucket(cameraId) {
+  const id = String(cameraId || '');
+  if (/entrance|lobby/i.test(id)) return 'Entrance';
+  if (/hallway/i.test(id)) return 'Hallway';
+  if (/cafeteria/i.test(id)) return 'Cafeteria';
+  if (/parking|perimeter|gate/i.test(id)) return 'Parking';
+  return 'Entrance';
+}
+
+function computeStatus(score, cutoff) {
+  if (score >= cutoff) return 'Confirmed';
+  if (score >= cutoff - 15) return 'Possible';
+  return 'Unmatched';
+}
+
+/* ---------------------------------------------------------------------- */
+/* Synthetic data generation                                              */
+/* ---------------------------------------------------------------------- */
+
+function generateSyntheticData(n = 500) {
+  rng = mulberry32(42);
+  const dateCompact = '20260310';
+  const rows = [];
+  for (let i = 1; i <= n; i++) {
+    const camera = pick(CAMERAS);
+    const hour = randInt(8, 18);
+    const minute = randInt(0, 59);
+    const second = randInt(0, 59);
+    const startSec = hour * 3600 + minute * 60 + second;
+    const duration = randInt(2, 45);
+    const endSec = startSec + duration;
+    let similarity = randFloat(60, 98, 1);
+    if (i === 1) similarity = 98.0;
+    if (i === 2) similarity = 60.0;
+    rows.push({
+      DetectionID: `DET-${pad(i, 4)}`,
+      CameraID: camera.id,
+      Filename: `feed_${dateCompact}_${pad(hour)}${pad(minute)}.mp4`,
+      TimestampStart: formatHMS(startSec),
+      TimestampEnd: formatHMS(endSec),
+      FrameNumber: randInt(100, 99999),
+      SimilarityScore: similarity,
+      MatchStatus: computeStatus(similarity, state.rules.cutoff),
+      Zone: pick(ZONES),
+      BoundingBoxSize: randInt(20, 260),
+    });
+  }
+  rows.sort((a, b) => timeToSeconds(a.TimestampStart) - timeToSeconds(b.TimestampStart));
+  return rows;
+}
+
+function normalizeDetection(raw, index) {
+  const get = (...keys) => { for (const k of keys) { if (raw[k] !== undefined && raw[k] !== '') return raw[k]; } return undefined; };
+  const score = Number(get('SimilarityScore', 'Confidence_Score', 'confidence', 'score')) || randFloat(60, 98, 1);
+  const start = String(get('TimestampStart', 'Timestamp_Start', 'start') ?? formatHMS(randInt(28800, 68400)));
+  const end = String(get('TimestampEnd', 'Timestamp_End', 'end') ?? formatHMS(timeToSeconds(start) + randInt(2, 45)));
+  const camera = String(get('CameraID', 'Camera_ID', 'camera') ?? pick(CAMERAS).id);
+  return {
+    DetectionID: String(get('DetectionID', 'Detection_ID', 'id') ?? `DET-U${pad(index, 4)}`),
+    CameraID: camera,
+    Filename: String(get('Filename', 'filename') ?? `uploaded_feed_${index}.mp4`),
+    TimestampStart: start,
+    TimestampEnd: end,
+    FrameNumber: Number(get('FrameNumber', 'Frame_Number', 'frame')) || randInt(100, 99999),
+    SimilarityScore: score,
+    MatchStatus: computeStatus(score, state.rules.cutoff),
+    Zone: String(get('Zone', 'zone') ?? pick(ZONES)),
+    BoundingBoxSize: Number(get('BoundingBoxSize', 'bbox')) || randInt(20, 260),
+  };
+}
+
+function recomputeStatuses() {
+  state.detections.forEach((d) => {
+    d.MatchStatus = d.BoundingBoxSize < state.rules.minBBox ? 'Unmatched' : computeStatus(d.SimilarityScore, state.rules.cutoff);
+  });
+}
+
+/* ---------------------------------------------------------------------- */
+/* Navigation                                                             */
+/* ---------------------------------------------------------------------- */
+
+function buildSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  sidebar.innerHTML = NAV_ITEMS.map((item) => `
+    <button data-tab="${item.id}" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-slate-400 border border-transparent hover:bg-slate-800/60 hover:text-slate-200 transition text-left">
+      <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
+      <span class="truncate">${item.label}</span>
+    </button>
+  `).join('');
+  sidebar.querySelectorAll('.nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+}
+
+function switchTab(tabId) {
+  state.activeTab = tabId;
+  document.querySelectorAll('.tab-panel').forEach((el) => el.classList.toggle('active', el.id === `tab-${tabId}`));
+  document.querySelectorAll('.nav-btn').forEach((btn) => btn.classList.toggle('active-nav', btn.dataset.tab === tabId));
+  renderActiveTab();
+}
+
+function renderActiveTab() {
+  const renderers = {
+    dashboard: renderDashboard,
+    matcher: renderMatcher,
+    analytics: renderAnalytics,
+    insights: renderInsights,
+    rules: renderRulesEffect,
+    pipeline: renderPipeline,
+    log: renderLog,
+    chatbot: renderChat,
+  };
+  (renderers[state.activeTab] || (() => {}))();
+  refreshIcons();
+}
+
+/* ---------------------------------------------------------------------- */
+/* Ticker                                                                 */
+/* ---------------------------------------------------------------------- */
+
+function renderTicker() {
+  const confirmed = state.detections.filter((d) => d.MatchStatus === 'Confirmed');
+  const topMatches = [...confirmed].sort((a, b) => b.SimilarityScore - a.SimilarityScore).slice(0, 5);
+  const items = [
+    `ACTIVE SCAN ENGINE: Processing Camera Group Alpha`,
+    `${state.detections.length} Video Frames Indexed`,
+    `Target Match Score Threshold: ${state.rules.cutoff}%`,
+    `InsightFace Pipeline Standby`,
+    ...topMatches.map((d) => `MATCH CONFIRMED: ${d.CameraID} at ${d.TimestampStart} (${d.SimilarityScore.toFixed(1)}% Confidence)`),
+  ];
+  const rapid = findRapidTransitions(confirmed);
+  if (rapid.length) items.push(`ALERT: Subject identified across ${rapid[0].zones.length} adjacent camera zones within 5 minutes`);
+  const text = items.join('   •   ') + '   •   ';
+  document.getElementById('ticker-track').innerHTML = `<span class="pr-8">${escapeHtml(text)}</span><span class="pr-8">${escapeHtml(text)}</span>`;
+}
+
+function findRapidTransitions(confirmedSorted) {
+  const sorted = [...confirmedSorted].sort((a, b) => timeToSeconds(a.TimestampStart) - timeToSeconds(b.TimestampStart));
+  const out = [];
+  for (let i = 1; i < sorted.length; i++) {
+    const gap = timeToSeconds(sorted[i].TimestampStart) - timeToSeconds(sorted[i - 1].TimestampEnd);
+    if (sorted[i].CameraID !== sorted[i - 1].CameraID && gap >= 0 && gap <= 300) {
+      out.push({ from: sorted[i - 1], to: sorted[i], gapSeconds: gap, zones: [sorted[i - 1].Zone, sorted[i].Zone] });
+    }
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Dashboard                                                              */
+/* ---------------------------------------------------------------------- */
+
+function mode(arr) {
+  const counts = {};
+  arr.forEach((v) => { counts[v] = (counts[v] || 0) + 1; });
+  let best = null, bestCount = -1;
+  Object.entries(counts).forEach(([k, c]) => { if (c > bestCount) { best = k; bestCount = c; } });
+  return best;
+}
+
+function renderDashboard() {
+  const dets = state.detections;
+  const confirmed = dets.filter((d) => d.MatchStatus === 'Confirmed');
+  const totalCameras = new Set(dets.map((d) => d.CameraID)).size;
+  const highest = dets.reduce((m, d) => Math.max(m, d.SimilarityScore), 0);
+  const primaryZone = confirmed.length ? mode(confirmed.map((d) => d.Zone)) : (dets.length ? mode(dets.map((d) => d.Zone)) : '—');
+  const elapsedSeconds = dets.reduce((sum, d) => sum + Math.max(0, timeToSeconds(d.TimestampEnd) - timeToSeconds(d.TimestampStart)), 0);
+
+  const kpis = [
+    { label: 'Total Cameras Analyzed', value: totalCameras, icon: 'video', tone: 'text-sky-400' },
+    { label: 'Total Detections', value: dets.length, icon: 'scan-line', tone: 'text-slate-200' },
+    { label: 'Target Identified Count', value: confirmed.length, icon: 'user-check', tone: 'text-emerald-400' },
+    { label: 'Primary Match Zone', value: primaryZone || '—', icon: 'map-pin', tone: 'text-amber-400' },
+    { label: 'Highest Match Score', value: `${highest.toFixed(1)}%`, icon: 'trending-up', tone: 'text-emerald-400' },
+    { label: 'Elapsed Video Time Processed', value: formatHMS(elapsedSeconds), icon: 'timer', tone: 'text-slate-200' },
+  ];
+  document.getElementById('kpi-cards').innerHTML = kpis.map((k) => `
+    <div class="kpi-card rounded-xl p-4">
+      <div class="flex items-start justify-between">
+        <span class="text-xs text-slate-400">${k.label}</span>
+        <i data-lucide="${k.icon}" class="w-4 h-4 ${k.tone}"></i>
+      </div>
+      <div class="text-2xl font-bold mt-2 ${k.tone}">${k.value}</div>
+    </div>
+  `).join('');
+
+  const cameraStats = CAMERAS.filter((c) => dets.some((d) => d.CameraID === c.id)).map((c) => {
+    const camDets = dets.filter((d) => d.CameraID === c.id);
+    const confirmedCount = camDets.filter((d) => d.MatchStatus === 'Confirmed').length;
+    let status = 'Idle', dot = 'bg-slate-500', text = 'text-slate-400';
+    if (confirmedCount > 0) { status = 'Match Found'; dot = 'bg-emerald-400'; text = 'text-emerald-400'; }
+    else if (camDets.length > 0) { status = 'Active'; dot = 'bg-amber-400'; text = 'text-amber-400'; }
+    return { id: c.id, status, dot, text, count: camDets.length };
+  });
+  document.getElementById('camera-badges').innerHTML = cameraStats.map((c) => `
+    <div class="rounded-lg border border-slate-800 bg-slate-950/50 px-2.5 py-2 flex items-center justify-between">
+      <div class="text-[11px] text-slate-300 truncate mr-1">${escapeHtml(c.id)}</div>
+      <div class="flex items-center gap-1 shrink-0">
+        <span class="badge-dot ${c.dot}"></span>
+        <span class="text-[10px] ${c.text}">${c.status}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+/* ---------------------------------------------------------------------- */
+/* Target Matcher                                                        */
+/* ---------------------------------------------------------------------- */
+
+function frameCropSvg(seedStr, camera, score) {
+  let h = 0; for (const ch of seedStr) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = h % 360;
+  const tone = score >= 90 ? '#10b981' : score >= 85 ? '#f59e0b' : '#64748b';
+  return `data:image/svg+xml,${encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="200" height="140">
+      <rect width="200" height="140" fill="hsl(${hue},35%,16%)"/>
+      <rect width="200" height="140" fill="none" stroke="hsl(${hue},20%,30%)" stroke-width="1"/>
+      <circle cx="100" cy="55" r="26" fill="hsl(${hue},20%,32%)"/>
+      <rect x="65" y="80" width="70" height="45" rx="10" fill="hsl(${hue},20%,28%)"/>
+      <rect x="55" y="18" width="90" height="86" rx="4" fill="none" stroke="${tone}" stroke-width="2" stroke-dasharray="4 3"/>
+      <text x="8" y="132" fill="${tone}" font-size="9" font-family="monospace">${escapeHtml(camera)}</text>
+    </svg>`)}`;
+}
+
+function renderMatcher() {
+  const statusSel = document.getElementById('matcher-status-filter');
+  statusSel.value = state.matcher.status;
+  let pool = state.detections.filter((d) => d.MatchStatus !== 'Unmatched');
+  if (state.matcher.status !== 'all') pool = pool.filter((d) => d.MatchStatus === state.matcher.status);
+  pool = [...pool].sort((a, b) => b.SimilarityScore - a.SimilarityScore);
+
+  const pageSize = state.matcher.pageSize;
+  const totalPages = Math.max(1, Math.ceil(pool.length / pageSize));
+  state.matcher.page = Math.min(state.matcher.page, totalPages);
+  const pageItems = pool.slice((state.matcher.page - 1) * pageSize, state.matcher.page * pageSize);
+
+  const photoHtml = state.targetPhotoDataUrl
+    ? `<img src="${state.targetPhotoDataUrl}" class="w-full h-full object-cover">`
+    : `<div class="w-full h-full flex items-center justify-center text-slate-600"><i data-lucide="user-round" class="w-8 h-8"></i></div>`;
+
+  document.getElementById('matcher-grid').innerHTML = pageItems.length ? pageItems.map((d) => {
+    const scoreColor = d.MatchStatus === 'Confirmed' ? 'bg-emerald-500' : 'bg-amber-500';
+    const scoreText = d.MatchStatus === 'Confirmed' ? 'text-emerald-400' : 'text-amber-400';
+    return `
+    <div class="rounded-xl border border-slate-800 bg-slate-900/40 overflow-hidden">
+      <div class="grid grid-cols-2">
+        <div class="aspect-[10/7] bg-slate-950 border-r border-slate-800 relative overflow-hidden">
+          ${photoHtml}
+          <span class="absolute top-1 left-1 text-[9px] bg-slate-950/80 text-slate-300 px-1.5 py-0.5 rounded">REFERENCE</span>
+        </div>
+        <div class="aspect-[10/7] relative overflow-hidden">
+          <img src="${frameCropSvg(d.DetectionID, d.CameraID, d.SimilarityScore)}" class="w-full h-full object-cover">
+          <span class="absolute top-1 left-1 text-[9px] bg-slate-950/80 text-slate-300 px-1.5 py-0.5 rounded">FRAME CROP</span>
+        </div>
+      </div>
+      <div class="p-3 space-y-2">
+        <div class="flex items-center justify-between text-[11px] text-slate-400">
+          <span class="font-mono">${escapeHtml(d.CameraID)}</span>
+          <span>${escapeHtml(d.TimestampStart)}</span>
+        </div>
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="text-slate-400">Match Confidence</span>
+            <span class="font-mono font-semibold ${scoreText}">${d.SimilarityScore.toFixed(1)}%</span>
+          </div>
+          <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div class="h-full ${scoreColor}" style="width:${d.SimilarityScore}%"></div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between text-[10px] text-slate-500">
+          <span>${escapeHtml(d.Zone)}</span>
+          <span class="px-1.5 py-0.5 rounded ${d.MatchStatus === 'Confirmed' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}">${d.MatchStatus}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('') : `<div class="col-span-full text-center text-sm text-slate-500 py-10">No matches at this confidence filter.</div>`;
+
+  document.getElementById('matcher-pagination').innerHTML = `
+    <button id="matcher-prev" class="px-2.5 py-1 rounded-md border border-slate-700 text-xs text-slate-300 disabled:opacity-40" ${state.matcher.page <= 1 ? 'disabled' : ''}>Prev</button>
+    <span class="text-xs text-slate-500">Page ${state.matcher.page} of ${totalPages}</span>
+    <button id="matcher-next" class="px-2.5 py-1 rounded-md border border-slate-700 text-xs text-slate-300 disabled:opacity-40" ${state.matcher.page >= totalPages ? 'disabled' : ''}>Next</button>
+  `;
+  const prevBtn = document.getElementById('matcher-prev');
+  const nextBtn = document.getElementById('matcher-next');
+  if (prevBtn) prevBtn.addEventListener('click', () => { state.matcher.page--; renderMatcher(); refreshIcons(); });
+  if (nextBtn) nextBtn.addEventListener('click', () => { state.matcher.page++; renderMatcher(); refreshIcons(); });
+}
+
+/* ---------------------------------------------------------------------- */
+/* Spatial Analytics                                                      */
+/* ---------------------------------------------------------------------- */
+
+Chart.defaults.color = '#94a3b8';
+Chart.defaults.borderColor = '#334155';
+Chart.defaults.font.family = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+function upsertChart(key, canvasId, config) {
+  if (state.charts[key]) { state.charts[key].destroy(); }
+  state.charts[key] = new Chart(document.getElementById(canvasId).getContext('2d'), config);
+}
+
+function renderAnalytics() {
+  const dets = state.detections;
+
+  const hourBuckets = {};
+  dets.forEach((d) => { const h = Math.floor(timeToSeconds(d.TimestampStart) / 3600); hourBuckets[h] = (hourBuckets[h] || 0) + 1; });
+  const hours = Object.keys(hourBuckets).map(Number).sort((a, b) => a - b);
+  const hourLabels = hours.map((h) => `${pad(h)}:00`);
+  const hourCounts = hours.map((h) => hourBuckets[h]);
+
+  upsertChart('timeline', 'chart-timeline', {
+    type: 'line',
+    data: { labels: hourLabels, datasets: [{ label: 'Detections', data: hourCounts, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.15)', fill: true, tension: 0.35, pointRadius: 3, pointBackgroundColor: '#10b981', borderWidth: 2 }] },
+    options: {
+      plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+      scales: { x: { grid: { color: '#1e293b' } }, y: { beginAtZero: true, grid: { color: '#1e293b' }, ticks: { precision: 0 } } },
+      maintainAspectRatio: false,
+    },
+  });
+
+  const locLabels = ['Entrance', 'Hallway', 'Parking', 'Cafeteria'];
+  const locCounts = locLabels.map((loc) => dets.filter((d) => locationBucket(d.CameraID) === loc).length);
+  upsertChart('location', 'chart-location', {
+    type: 'bar',
+    data: { labels: locLabels, datasets: [{ label: 'Matches', data: locCounts, backgroundColor: '#38bdf8', borderRadius: 4, maxBarThickness: 46 }] },
+    options: {
+      plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#1e293b' }, ticks: { precision: 0 } } },
+      maintainAspectRatio: false,
+    },
+  });
+
+  const confBands = [
+    { label: '> 90%', count: dets.filter((d) => d.SimilarityScore > 90).length, color: '#10b981' },
+    { label: '85% - 90%', count: dets.filter((d) => d.SimilarityScore >= 85 && d.SimilarityScore <= 90).length, color: '#f59e0b' },
+    { label: '< 85%', count: dets.filter((d) => d.SimilarityScore < 85).length, color: '#64748b' },
+  ];
+  upsertChart('confidence', 'chart-confidence', {
+    type: 'doughnut',
+    data: { labels: confBands.map((b) => b.label), datasets: [{ data: confBands.map((b) => b.count), backgroundColor: confBands.map((b) => b.color), borderColor: '#0f172a', borderWidth: 2 }] },
+    options: {
+      plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 10, font: { size: 11 } } }, tooltip: {} },
+      maintainAspectRatio: false,
+      cutout: '62%',
+    },
+  });
+
+  const velocityLabels = hourLabels;
+  const velocityCounts = hourCounts;
+  upsertChart('velocity', 'chart-velocity', {
+    type: 'bar',
+    data: { labels: velocityLabels, datasets: [{ label: 'Detections / hour', data: velocityCounts, backgroundColor: '#818cf8', borderRadius: 4, maxBarThickness: 34 }] },
+    options: {
+      plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#1e293b' }, ticks: { precision: 0 } } },
+      maintainAspectRatio: false,
+    },
+  });
+}
+
+/* ---------------------------------------------------------------------- */
+/* Detection Insights                                                     */
+/* ---------------------------------------------------------------------- */
+
+function renderInsights() {
+  const confirmed = [...state.detections].filter((d) => d.MatchStatus === 'Confirmed')
+    .sort((a, b) => timeToSeconds(a.TimestampStart) - timeToSeconds(b.TimestampStart));
+
+  const summaryEl = document.getElementById('insights-summary');
+  if (!confirmed.length) {
+    summaryEl.textContent = 'No confirmed target identifications in the active detection log. Lower the Similarity Cutoff in System Rules & Thresholds or ingest a new investigation dataset.';
+  } else {
+    const first = confirmed[0];
+    const last = confirmed[confirmed.length - 1];
+    const zonesVisited = [...new Set(confirmed.map((d) => d.Zone))];
+    summaryEl.innerHTML = `Subject first observed at <strong>${escapeHtml(first.CameraID)}</strong> (${escapeHtml(first.Zone)}) at <strong>${escapeHtml(first.TimestampStart)}</strong> with ${first.SimilarityScore.toFixed(1)}% confidence. Subject last confirmed at <strong>${escapeHtml(last.CameraID)}</strong> (${escapeHtml(last.Zone)}) at <strong>${escapeHtml(last.TimestampEnd)}</strong>. Across the observed window the subject traversed <strong>${zonesVisited.length}</strong> distinct zone(s): ${zonesVisited.map(escapeHtml).join(' → ')}.`;
+  }
+
+  const rapid = findRapidTransitions(confirmed);
+  document.getElementById('insights-alerts').innerHTML = rapid.length
+    ? rapid.slice(0, 8).map((r) => `
+      <div class="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
+        <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+        Rapid transition: <strong>${escapeHtml(r.from.CameraID)}</strong> → <strong>${escapeHtml(r.to.CameraID)}</strong> in ${r.gapSeconds}s (${escapeHtml(r.from.Zone)} → ${escapeHtml(r.to.Zone)})
+      </div>`).join('')
+    : '';
+
+  document.getElementById('insights-timeline').innerHTML = confirmed.length ? confirmed.map((d) => `
+    <div class="flex items-center gap-3 text-xs px-2 py-1.5 rounded-md hover:bg-slate-800/40">
+      <span class="font-mono text-slate-500 w-20 shrink-0">${escapeHtml(d.TimestampStart)}</span>
+      <span class="badge-dot bg-emerald-400 shrink-0"></span>
+      <span class="text-slate-300 flex-1 truncate">${escapeHtml(d.CameraID)} <span class="text-slate-500">· ${escapeHtml(d.Zone)}</span></span>
+      <span class="font-mono text-emerald-400 shrink-0">${d.SimilarityScore.toFixed(1)}%</span>
+    </div>
+  `).join('') : `<div class="text-xs text-slate-500 text-center py-6">No confirmed detections to plot on a timeline.</div>`;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Rules & Thresholds                                                     */
+/* ---------------------------------------------------------------------- */
+
+function renderRulesEffect() {
+  document.getElementById('cutoff-value').textContent = `${state.rules.cutoff}%`;
+  document.getElementById('fps-value').textContent = `${state.rules.fps} FPS`;
+  document.getElementById('bbox-value').textContent = `${state.rules.minBBox}px`;
+  document.getElementById('cutoff-slider').value = state.rules.cutoff;
+  document.getElementById('fps-slider').value = state.rules.fps;
+  document.getElementById('bbox-slider').value = state.rules.minBBox;
+
+  const dets = state.detections;
+  const confirmed = dets.filter((d) => d.MatchStatus === 'Confirmed').length;
+  const possible = dets.filter((d) => d.MatchStatus === 'Possible').length;
+  const unmatched = dets.filter((d) => d.MatchStatus === 'Unmatched').length;
+  const stats = [
+    { label: 'Confirmed', value: confirmed, color: 'text-emerald-400' },
+    { label: 'Possible', value: possible, color: 'text-amber-400' },
+    { label: 'Unmatched', value: unmatched, color: 'text-slate-500' },
+  ];
+  document.getElementById('rules-effect').innerHTML = stats.map((s) => `
+    <div>
+      <div class="text-2xl font-bold ${s.color}">${s.value}</div>
+      <div class="text-[11px] text-slate-500 mt-1">${s.label}</div>
+    </div>
+  `).join('');
+}
+
+function applyRulesChange() {
+  recomputeStatuses();
+  renderTicker();
+  renderRulesEffect();
+  if (['dashboard', 'matcher', 'analytics', 'insights', 'log'].includes(state.activeTab)) renderActiveTab();
+}
+
+/* ---------------------------------------------------------------------- */
+/* Pipeline Workflow                                                      */
+/* ---------------------------------------------------------------------- */
+
+function renderPipeline() {
+  document.getElementById('pipeline-flow').innerHTML = PIPELINE_NODES.map((node, idx) => `
+    <div class="flex items-center ${idx > 0 ? 'ml-1' : ''}">
+      ${idx > 0 ? `<i data-lucide="arrow-right" class="w-4 h-4 text-slate-600 mx-1 shrink-0"></i>` : ''}
+      <button data-node="${node.id}" class="pipeline-node border border-slate-700 bg-slate-900/50 rounded-xl px-4 py-3 flex flex-col items-center gap-1.5 min-w-[130px] ${node.id === state.pipelineActive ? 'active-node' : ''}">
+        <i data-lucide="${node.icon}" class="w-5 h-5 ${node.id === state.pipelineActive ? 'text-emerald-400' : 'text-slate-400'}"></i>
+        <span class="text-xs font-medium text-slate-200 text-center">${node.title}</span>
+      </button>
+    </div>
+  `).join('');
+
+  const active = PIPELINE_NODES.find((n) => n.id === state.pipelineActive) || PIPELINE_NODES[0];
+  document.getElementById('pipeline-detail').innerHTML = `
+    <div class="flex items-center gap-2 mb-2">
+      <i data-lucide="${active.icon}" class="w-4 h-4 text-emerald-400"></i>
+      <h3 class="text-sm font-semibold text-slate-200">${active.title}</h3>
+    </div>
+    <p class="text-sm text-slate-400 leading-relaxed">${active.detail}</p>
+  `;
+
+  document.querySelectorAll('.pipeline-node').forEach((btn) => btn.addEventListener('click', () => { state.pipelineActive = btn.dataset.node; renderPipeline(); refreshIcons(); }));
+}
+
+/* ---------------------------------------------------------------------- */
+/* Detection Log Preview                                                  */
+/* ---------------------------------------------------------------------- */
+
+function getFilteredLog() {
+  const { search, camera, status, minScore } = state.log;
+  const q = search.trim().toLowerCase();
+  return state.detections.filter((d) => {
+    if (camera !== 'all' && d.CameraID !== camera) return false;
+    if (status !== 'all' && d.MatchStatus !== status) return false;
+    if (d.SimilarityScore < minScore) return false;
+    if (q && !(`${d.CameraID} ${d.Filename} ${d.DetectionID}`.toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+
+function renderLog() {
+  const cameraSel = document.getElementById('log-camera-filter');
+  const cameras = [...new Set(state.detections.map((d) => d.CameraID))].sort();
+  cameraSel.innerHTML = `<option value="all">All cameras</option>` + cameras.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  cameraSel.value = state.log.camera;
+  document.getElementById('log-status-filter').value = state.log.status;
+  document.getElementById('log-search').value = state.log.search;
+  document.getElementById('log-score-filter').value = state.log.minScore;
+  document.getElementById('log-score-filter-value').textContent = `${state.log.minScore}%`;
+
+  const filtered = getFilteredLog();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / state.log.pageSize));
+  state.log.page = Math.min(state.log.page, totalPages);
+  const pageRows = filtered.slice((state.log.page - 1) * state.log.pageSize, state.log.page * state.log.pageSize);
+
+  document.getElementById('log-table-body').innerHTML = pageRows.length ? pageRows.map((d) => {
+    const statusColor = d.MatchStatus === 'Confirmed' ? 'text-emerald-400 bg-emerald-500/10' : d.MatchStatus === 'Possible' ? 'text-amber-400 bg-amber-500/10' : 'text-slate-500 bg-slate-500/10';
+    return `<tr class="hover:bg-slate-900/60">
+      <td class="px-3 py-1.5 font-mono text-slate-300">${escapeHtml(d.CameraID)}</td>
+      <td class="px-3 py-1.5 text-slate-400">${escapeHtml(d.Filename)}</td>
+      <td class="px-3 py-1.5 font-mono text-slate-400">${escapeHtml(d.TimestampStart)}</td>
+      <td class="px-3 py-1.5 font-mono text-slate-400">${escapeHtml(d.TimestampEnd)}</td>
+      <td class="px-3 py-1.5 font-mono text-slate-300">${Number(d.SimilarityScore).toFixed(1)}%</td>
+      <td class="px-3 py-1.5"><span class="px-1.5 py-0.5 rounded text-[10px] font-medium ${statusColor}">${d.MatchStatus}</span></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="6" class="text-center text-slate-500 py-8">No detections match the current filters.</td></tr>`;
+
+  document.getElementById('log-pagination').innerHTML = `
+    <span>${filtered.length} record(s) · Page ${state.log.page} of ${totalPages}</span>
+    <div class="flex items-center gap-2">
+      <button id="log-prev" class="px-2.5 py-1 rounded-md border border-slate-700 disabled:opacity-40" ${state.log.page <= 1 ? 'disabled' : ''}>Prev</button>
+      <button id="log-next" class="px-2.5 py-1 rounded-md border border-slate-700 disabled:opacity-40" ${state.log.page >= totalPages ? 'disabled' : ''}>Next</button>
+    </div>
+  `;
+  const prevBtn = document.getElementById('log-prev');
+  const nextBtn = document.getElementById('log-next');
+  if (prevBtn) prevBtn.addEventListener('click', () => { state.log.page--; renderLog(); });
+  if (nextBtn) nextBtn.addEventListener('click', () => { state.log.page++; renderLog(); });
+}
+
+function exportLogCsv() {
+  const rows = getFilteredLog().map((d) => ({
+    Camera_ID: d.CameraID, Filename: d.Filename, Timestamp_Start: d.TimestampStart, Timestamp_End: d.TimestampEnd,
+    Confidence_Score: d.SimilarityScore.toFixed(1), Status: d.MatchStatus, Zone: d.Zone, DetectionID: d.DetectionID,
+  }));
+  if (!rows.length) { showToast('No rows to export with the current filters.', 'warn'); return; }
+  const csv = Papa.unparse(rows);
+  downloadBlob(csv, `chronotrace_detection_log_${Date.now()}.csv`, 'text/csv;charset=utf-8');
+  showToast(`Exported ${rows.length} detection record(s) to CSV.`, 'success');
+}
+
+/* ---------------------------------------------------------------------- */
+/* Forensic AI Chatbot                                                    */
+/* ---------------------------------------------------------------------- */
+
+const CHAT_SUGGESTIONS = [
+  'Where was the target person first spotted?',
+  'Which camera had the highest confidence score?',
+  'Show all detections between 10:00 and 11:00',
+  'How many times was the target seen in the parking area?',
+];
+
+function parseFlexTime(raw) {
+  const m = raw.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const min = m[2] ? parseInt(m[2], 10) : 0;
+  const ap = m[3] ? m[3].toLowerCase() : null;
+  if (ap === 'pm' && h < 12) h += 12;
+  if (ap === 'am' && h === 12) h = 0;
+  return h * 3600 + min * 60;
+}
+
+function generateBotReply(query) {
+  const q = query.toLowerCase();
+  const dets = state.detections;
+  const confirmed = [...dets].filter((d) => d.MatchStatus === 'Confirmed').sort((a, b) => timeToSeconds(a.TimestampStart) - timeToSeconds(b.TimestampStart));
+
+  if (!dets.length) return "There is no active detection log loaded. Reset to the synthetic sample or ingest a CSV/JSON log first.";
+
+  if (/first (spotted|seen|observed|appear)/i.test(q)) {
+    if (!confirmed.length) return 'No confirmed detections exist yet — try lowering the Similarity Cutoff in System Rules & Thresholds.';
+    const f = confirmed[0];
+    return `The target was first spotted at ${f.CameraID} (${f.Zone}) at ${f.TimestampStart} with ${f.SimilarityScore.toFixed(1)}% confidence.`;
+  }
+
+  if (/last (seen|spotted|observed|exit)/i.test(q)) {
+    if (!confirmed.length) return 'No confirmed detections exist yet to determine a last-seen location.';
+    const l = confirmed[confirmed.length - 1];
+    return `The target was last confirmed at ${l.CameraID} (${l.Zone}) at ${l.TimestampEnd} with ${l.SimilarityScore.toFixed(1)}% confidence.`;
+  }
+
+  if (/highest confidence|best match|highest score|top match/i.test(q)) {
+    const best = [...dets].sort((a, b) => b.SimilarityScore - a.SimilarityScore)[0];
+    return `The highest confidence match is ${best.SimilarityScore.toFixed(1)}% at ${best.CameraID} on ${best.TimestampStart} (${best.MatchStatus}).`;
+  }
+
+  if (/most active camera|camera.*most (detections|matches)/i.test(q)) {
+    const counts = {};
+    dets.forEach((d) => { counts[d.CameraID] = (counts[d.CameraID] || 0) + 1; });
+    const [camId, count] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    return `${camId} has the most detections in the active log, with ${count} record(s).`;
+  }
+
+  const betweenMatch = q.match(/between\s+([\d:apm\s]+?)\s+and\s+([\d:apm\s]+?)(?:[.?!]|$)/i);
+  if (betweenMatch) {
+    const startSec = parseFlexTime(betweenMatch[1]);
+    const endSec = parseFlexTime(betweenMatch[2]);
+    if (startSec !== null && endSec !== null) {
+      const inRange = dets.filter((d) => { const t = timeToSeconds(d.TimestampStart); return t >= Math.min(startSec, endSec) && t <= Math.max(startSec, endSec); });
+      if (!inRange.length) return `No detections were logged between ${betweenMatch[1].trim()} and ${betweenMatch[2].trim()}.`;
+      const sample = inRange.slice(0, 5).map((d) => `${d.TimestampStart} — ${d.CameraID} (${d.SimilarityScore.toFixed(1)}%)`).join('; ');
+      return `Found ${inRange.length} detection(s) between ${betweenMatch[1].trim()} and ${betweenMatch[2].trim()}. Sample: ${sample}${inRange.length > 5 ? '…' : ''}`;
+    }
+  }
+
+  const zoneKeywords = { parking: 'Parking', cafeteria: 'Cafeteria', hallway: 'Hallway', entrance: 'Entrance', lobby: 'Entrance', perimeter: 'Parking', exit: 'Exit', gate: 'Exit' };
+  const zoneMatch = Object.keys(zoneKeywords).find((k) => q.includes(k));
+  if (/how many times|how many detections|count/i.test(q) && zoneMatch) {
+    const bucket = zoneKeywords[zoneMatch];
+    const n = dets.filter((d) => (bucket === 'Exit' ? d.Zone === 'Exit' : locationBucket(d.CameraID) === bucket)).length;
+    return `The target-matching pipeline logged ${n} detection(s) in the ${zoneMatch} area of the active dataset.`;
+  }
+
+  if (/how many.*(confirmed|matches|detections)|total detections|total matches/i.test(q)) {
+    return `The active log contains ${dets.length} total detection(s), of which ${confirmed.length} are Confirmed, ${dets.filter((d) => d.MatchStatus === 'Possible').length} are Possible, and ${dets.filter((d) => d.MatchStatus === 'Unmatched').length} are Unmatched.`;
+  }
+
+  if (/zone|traverse|route|path/i.test(q)) {
+    const zones = [...new Set(confirmed.map((d) => d.Zone))];
+    return zones.length ? `The subject traversed ${zones.length} zone(s) in sequence: ${zones.join(' → ')}.` : 'No confirmed movement path is available yet.';
+  }
+
+  return `I can answer questions about the ${dets.length} active detection record(s) — try asking about first/last sighting, the highest confidence match, a time range ("between 10:00 and 11:00"), or a specific zone like the parking area.`;
+}
+
+function renderChat() {
+  document.getElementById('chat-suggestions').innerHTML = CHAT_SUGGESTIONS.map((s) => `<button class="chat-suggestion text-[11px] px-2.5 py-1 rounded-full border border-slate-700 text-slate-400 hover:border-emerald-500/50 hover:text-emerald-300">${escapeHtml(s)}</button>`).join('');
+  document.querySelectorAll('.chat-suggestion').forEach((btn) => btn.addEventListener('click', () => { document.getElementById('chat-input').value = btn.textContent; submitChat(); }));
+
+  const container = document.getElementById('chat-messages');
+  container.innerHTML = state.chat.map((m) => m.role === 'bot'
+    ? `<div class="chat-bubble-bot rounded-xl px-3 py-2 text-sm max-w-[85%] text-slate-200"><div class="flex items-center gap-1.5 text-[10px] text-emerald-400 mb-1"><i data-lucide="bot" class="w-3 h-3"></i> ChronoTrace AI</div>${escapeHtml(m.text)}</div>`
+    : `<div class="chat-bubble-user rounded-xl px-3 py-2 text-sm max-w-[85%] ml-auto font-medium">${escapeHtml(m.text)}</div>`
+  ).join('');
+  refreshIcons();
+  container.scrollTop = container.scrollHeight;
+}
+
+function submitChat() {
+  const input = document.getElementById('chat-input');
+  const text = input.value.trim();
+  if (!text) return;
+  state.chat.push({ role: 'user', text });
+  state.chat.push({ role: 'bot', text: generateBotReply(text) });
+  input.value = '';
+  renderChat();
+}
+
+/* ---------------------------------------------------------------------- */
+/* Ingestion: target photo, CSV/JSON log, MP4 simulation                  */
+/* ---------------------------------------------------------------------- */
+
+function handlePhotoFile(file) {
+  if (!file || !file.type.startsWith('image/')) { showToast('Please upload an image file for the target reference photo.', 'error'); return; }
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    state.targetPhotoDataUrl = e.target.result;
+    const wrap = document.getElementById('photo-preview-wrap');
+    wrap.innerHTML = `
+      <img src="${state.targetPhotoDataUrl}" class="w-full h-full object-cover">
+      <div class="absolute inset-[18%] border-2 border-emerald-400/80 rounded-sm pointer-events-none"></div>
+      <span class="absolute w-1 h-1 rounded-full bg-emerald-300 pointer-events-none" style="left:32%;top:38%"></span>
+      <span class="absolute w-1 h-1 rounded-full bg-emerald-300 pointer-events-none" style="left:64%;top:38%"></span>
+      <span class="absolute w-1 h-1 rounded-full bg-emerald-300 pointer-events-none" style="left:48%;top:62%"></span>
+    `;
+    showToast('Target reference photo loaded and aligned.', 'success');
+    if (state.activeTab === 'matcher') renderMatcher();
+  };
+  reader.readAsDataURL(file);
+}
+
+function ingestDetections(rows, sourceLabel) {
+  if (!rows.length) { showToast('No usable rows were found in the uploaded file.', 'error'); return; }
+  state.detections = rows.map((r, i) => normalizeDetection(r, i + 1));
+  recomputeStatuses();
+  state.matcher.page = 1; state.log.page = 1;
+  onDataChanged();
+  showToast(`Loaded ${state.detections.length} detection record(s) from ${sourceLabel}.`, 'success');
+}
+
+function simulateVideoIngestion(file) {
+  state.videoFile = file;
+  const statusEl = document.getElementById('ingestion-status');
+  let progress = 0;
+  showToast(`Running real-time search simulation on ${file.name}…`, 'info');
+  const interval = setInterval(() => {
+    progress += randInt(8, 18);
+    if (progress >= 100) {
+      progress = 100;
+      clearInterval(interval);
+      statusEl.innerHTML = `<span class="text-emerald-400">Scan complete:</span> ${escapeHtml(file.name)} processed.`;
+      const camera = pick(CAMERAS);
+      const extraCount = randInt(6, 14);
+      const newRows = [];
+      for (let i = 0; i < extraCount; i++) {
+        const startSec = randInt(28800, 68400);
+        const score = randFloat(60, 98, 1);
+        newRows.push({
+          DetectionID: `DET-SIM${pad(state.detections.length + i + 1, 4)}`,
+          CameraID: camera.id,
+          Filename: file.name,
+          TimestampStart: formatHMS(startSec),
+          TimestampEnd: formatHMS(startSec + randInt(2, 30)),
+          FrameNumber: randInt(100, 99999),
+          SimilarityScore: score,
+          MatchStatus: computeStatus(score, state.rules.cutoff),
+          Zone: camera.zone,
+          BoundingBoxSize: randInt(20, 260),
+        });
+      }
+      state.detections = [...state.detections, ...newRows].sort((a, b) => timeToSeconds(a.TimestampStart) - timeToSeconds(b.TimestampStart));
+      onDataChanged();
+      showToast(`Simulation complete: ${extraCount} new detection(s) found on ${camera.id}.`, 'success');
+    } else {
+      statusEl.innerHTML = `<span class="text-slate-400">Scanning ${escapeHtml(file.name)}…</span> <span class="text-emerald-400 font-mono">${progress}%</span>`;
+    }
+  }, 350);
+}
+
+function handleFootageFile(file) {
+  if (!file) return;
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.csv')) {
+    Papa.parse(file, { header: true, dynamicTyping: true, skipEmptyLines: true, complete: (res) => ingestDetections(res.data, file.name) });
+  } else if (name.endsWith('.json')) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        const rows = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.detections) ? parsed.detections : null);
+        if (!rows) { showToast('JSON must be an array of detection objects (or {detections:[...]}).', 'error'); return; }
+        ingestDetections(rows, file.name);
+      } catch (err) { showToast('Failed to parse JSON file: ' + err.message, 'error'); }
+    };
+    reader.readAsText(file);
+  } else if (name.endsWith('.mp4') || name.endsWith('.mov') || file.type.startsWith('video/')) {
+    simulateVideoIngestion(file);
+  } else {
+    showToast('Unsupported file type. Please upload a .csv, .json, or .mp4 file.', 'error');
+  }
+}
+
+function onDataChanged() {
+  renderTicker();
+  renderActiveTab();
+}
+
+/* ---------------------------------------------------------------------- */
+/* Wiring                                                                 */
+/* ---------------------------------------------------------------------- */
+
+function wireDropzone(zoneId, onFile) {
+  const zone = document.getElementById(zoneId);
+  const input = zoneId === 'photo-dropzone' ? document.getElementById('photo-input') : document.getElementById('footage-input');
+  zone.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => { if (input.files[0]) onFile(input.files[0]); input.value = ''; });
+  ['dragenter', 'dragover'].forEach((evt) => zone.addEventListener(evt, (e) => { e.preventDefault(); zone.classList.add('drag-over'); }));
+  ['dragleave', 'drop'].forEach((evt) => zone.addEventListener(evt, (e) => { e.preventDefault(); zone.classList.remove('drag-over'); }));
+  zone.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) onFile(f); });
+}
+
+function wireEvents() {
+  wireDropzone('photo-dropzone', handlePhotoFile);
+  wireDropzone('footage-dropzone', handleFootageFile);
+
+  document.getElementById('reset-data-btn').addEventListener('click', () => {
+    state.rules = { cutoff: 75, fps: 2, minBBox: 80 };
+    state.detections = generateSyntheticData(500);
+    recomputeStatuses();
+    state.matcher.page = 1; state.log.page = 1;
+    document.getElementById('ingestion-status').innerHTML = '';
+    onDataChanged();
+    if (state.activeTab === 'rules') renderRulesEffect();
+    showToast('Reset to synthetic sample investigation data (500 records).', 'success');
+  });
+
+  document.getElementById('matcher-status-filter').addEventListener('change', (e) => { state.matcher.status = e.target.value; state.matcher.page = 1; renderMatcher(); refreshIcons(); });
+
+  document.getElementById('cutoff-slider').addEventListener('input', (e) => { state.rules.cutoff = Number(e.target.value); applyRulesChange(); });
+  document.getElementById('fps-slider').addEventListener('input', (e) => { state.rules.fps = Number(e.target.value); document.getElementById('fps-value').textContent = `${state.rules.fps} FPS`; renderTicker(); });
+  document.getElementById('bbox-slider').addEventListener('input', (e) => { state.rules.minBBox = Number(e.target.value); applyRulesChange(); });
+  document.getElementById('rules-reset-btn').addEventListener('click', () => { state.rules = { cutoff: 75, fps: 2, minBBox: 80 }; applyRulesChange(); showToast('Thresholds reset to defaults.', 'info'); });
+
+  document.getElementById('log-search').addEventListener('input', (e) => { state.log.search = e.target.value; state.log.page = 1; renderLog(); });
+  document.getElementById('log-camera-filter').addEventListener('change', (e) => { state.log.camera = e.target.value; state.log.page = 1; renderLog(); });
+  document.getElementById('log-status-filter').addEventListener('change', (e) => { state.log.status = e.target.value; state.log.page = 1; renderLog(); });
+  document.getElementById('log-score-filter').addEventListener('input', (e) => { state.log.minScore = Number(e.target.value); state.log.page = 1; renderLog(); });
+  document.getElementById('export-csv-btn').addEventListener('click', exportLogCsv);
+
+  document.getElementById('chat-form').addEventListener('submit', (e) => { e.preventDefault(); submitChat(); });
+}
+
+function tickClock() {
+  document.getElementById('header-clock').textContent = new Date().toLocaleTimeString('en-US', { hour12: false });
+}
+
+/* ---------------------------------------------------------------------- */
+/* Init                                                                   */
+/* ---------------------------------------------------------------------- */
+
+function init() {
+  buildSidebar();
+  state.detections = generateSyntheticData(500);
+  recomputeStatuses();
+  state.chat = [{ role: 'bot', text: "Welcome to ChronoTrace Forensic AI. Ask me about the active investigation — try 'Where was the target person first spotted?' or one of the suggestions below." }];
+  wireEvents();
+  tickClock();
+  setInterval(tickClock, 1000);
+  renderTicker();
+  renderActiveTab();
+  refreshIcons();
+}
+
+init();
+</script>
+</body>
+</html>
